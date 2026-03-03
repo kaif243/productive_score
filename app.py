@@ -1,47 +1,67 @@
 import streamlit as st
-import pickle
 import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestRegressor
 import matplotlib.pyplot as plt
 
-# Page config
 st.set_page_config(
     page_title="Productivity Intelligence Dashboard",
     layout="wide"
 )
 
-# Load model
-model = pickle.load(open("models/model.pkl", "rb"))
+# ---------- TRAIN MODEL AUTOMATICALLY ----------
 
-# Styling
-st.markdown("""
-<style>
-.main {
-    background: linear-gradient(135deg, #1e3c72, #2a5298);
-    color: white;
-}
-.block-container {
-    padding-top: 2rem;
-}
-h1, h2, h3 {
-    color: white;
-}
-.stButton>button {
-    background-color: white;
-    color: black;
-    border-radius: 10px;
-    height: 3em;
-    width: 100%;
-    font-size: 18px;
-}
-</style>
-""", unsafe_allow_html=True)
+@st.cache_resource
+def train_model():
+
+    np.random.seed(42)
+    data_size = 500
+
+    sleep = np.random.uniform(4, 9, data_size)
+    study = np.random.uniform(1, 8, data_size)
+    phone = np.random.uniform(1, 8, data_size)
+    exercise = np.random.uniform(0, 2, data_size)
+
+    productivity = (
+        (sleep * 5) +
+        (study * 8) +
+        (exercise * 6) -
+        (phone * 6)
+    )
+
+    productivity += np.random.normal(0, 5, data_size)
+    productivity = np.clip(productivity, 0, 100)
+
+    df = pd.DataFrame({
+        "sleep": sleep,
+        "phone": phone,
+        "study": study,
+        "exercise": exercise,
+        "productivity": productivity
+    })
+
+    X = df[["sleep", "phone", "study", "exercise"]]
+    y = df["productivity"]
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42
+    )
+
+    model = RandomForestRegressor(n_estimators=300, random_state=42)
+    model.fit(X_train, y_train)
+
+    return model
+
+model = train_model()
+
+# ---------- UI ----------
 
 st.title("📊 Daily Productivity Intelligence System")
 st.write("Analyze how your daily time allocation impacts productivity.")
 
 st.divider()
 
-# Input Section
 col1, col2 = st.columns(2)
 
 with col1:
@@ -49,12 +69,12 @@ with col1:
     study = st.slider("📚 Study / Work Hours", 0.0, 12.0, 4.0, 0.5)
     phone = st.slider("📱 Phone / Social Media Hours", 0.0, 12.0, 3.0, 0.5)
     exercise = st.slider("🏃 Exercise Hours", 0.0, 5.0, 1.0, 0.5)
-    leisure = st.slider("🎮 Leisure / Entertainment Hours", 0.0, 8.0, 2.0, 0.5)
+    leisure = st.slider("🎮 Leisure Hours", 0.0, 8.0, 2.0, 0.5)
 
 total_hours = sleep + study + phone + exercise + leisure
 
 with col2:
-    st.subheader("⏱ Daily Time Distribution")
+    st.subheader("⏱ Daily Time Allocation")
 
     fig, ax = plt.subplots()
     categories = ["Sleep", "Study", "Phone", "Exercise", "Leisure"]
@@ -62,12 +82,10 @@ with col2:
 
     ax.bar(categories, values)
     ax.set_ylabel("Hours")
-    ax.set_title("Daily Time Allocation")
     st.pyplot(fig)
 
 st.divider()
 
-# Validate 24-hour rule
 if total_hours > 24:
     st.error(f"⚠️ Total hours exceed 24! Current total: {total_hours} hours")
 else:
@@ -81,24 +99,21 @@ else:
         st.progress(int(prediction))
         st.success(f"Predicted Productivity Score: {prediction} / 100")
 
-        st.subheader("💡 Personalized Suggestions")
+        st.subheader("💡 Suggestions")
 
         if prediction >= 85:
             st.success("Excellent productivity level. Maintain this routine.")
         elif prediction >= 60:
-            st.info("Good productivity. You can improve further.")
+            st.info("Good productivity. Small improvements can push you higher.")
             if phone > 4:
-                st.write("• Reduce social media usage.")
+                st.write("• Reduce phone usage.")
             if sleep < 7:
-                st.write("• Improve sleep quality and duration.")
+                st.write("• Improve sleep duration.")
             if study < 5:
                 st.write("• Increase focused study/work time.")
-            if exercise < 1:
-                st.write("• Add at least 30–60 minutes of exercise.")
         else:
             st.warning("Productivity is below optimal level.")
-            st.write("Recommended Improvements:")
-            st.write("• Limit phone and leisure time.")
+            st.write("• Reduce distractions.")
+            st.write("• Improve sleep consistency.")
             st.write("• Increase study/work hours.")
-            st.write("• Maintain 7–8 hours sleep.")
-            st.write("• Include regular physical activity.")
+            st.write("• Add regular exercise.")
